@@ -68,6 +68,8 @@ Enum inputs accept constant names without case sensitivity. The principal values
 | `weather` | `NORMAL` | weather enum | Forced match weather or normal behavior. |
 | `daylightCycle` | `true` | boolean | Enable the day/night cycle. |
 | `friendlyFire` | `false` | boolean | Allow damage between teammates. |
+| `undergroundBowDamageMultiplier` | `0.25` | 0–4, step 0.25 | Underground explosive bow damage to players, including the shooter. Applies to all three bows. Set to 1 for the original damage. TNT and tunneling are unaffected. |
+| `undergroundMeleeDamageMultiplier` | `1.0` | 0–4, step 0.25 | Underground melee damage between players. |
 | `teamCollision` | `true` | boolean | Allow teammate collision. |
 | `greenhandProtect` | `false` | boolean | Reduce early-game damage. |
 | `forceViewport` | `true` | boolean | Force dead players to spectate teammates. |

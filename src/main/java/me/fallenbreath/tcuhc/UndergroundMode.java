@@ -12,6 +12,10 @@ import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.TntEntity;
+import net.minecraft.entity.damage.DamageSource;
+import net.minecraft.entity.damage.DamageTypes;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.projectile.PersistentProjectileEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
@@ -22,6 +26,7 @@ import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.World;
 import net.minecraft.world.border.WorldBorder;
 import org.jetbrains.annotations.Nullable;
@@ -150,6 +155,45 @@ public final class UndergroundMode {
 
 	public static boolean isTunnelArrow(Entity entity) {
 		return entity.getCommandTags().contains(ARROW) && active();
+	}
+
+	private static boolean isExplosion(DamageSource source) {
+		return source.isOf(DamageTypes.EXPLOSION) || source.isOf(DamageTypes.PLAYER_EXPLOSION);
+	}
+
+	private static boolean isBowExplosion(DamageSource source) {
+		return source.getSource() instanceof PersistentProjectileEntity arrow && isExplosion(source) && isTunnelArrow(arrow);
+	}
+
+	// Scale the hit after vanilla difficulty, without changing blast radius, knockback or tunneling.
+	public static float combatDamage(DamageSource source, float amount) {
+		if (isBowExplosion(source)) {
+			return amount * UhcGameManager.instance.getOptions().getFloatOptionValue("undergroundBowDamageMultiplier");
+		}
+		if (source.isOf(DamageTypes.PLAYER_ATTACK) && source.getSource() instanceof PlayerEntity && active()) {
+			return amount * UhcGameManager.instance.getOptions().getFloatOptionValue("undergroundMeleeDamageMultiplier");
+		}
+		return amount;
+	}
+
+	public static DamageSource explosionSource(PlayerEntity target, DamageSource source) {
+		Entity direct = source.getSource();
+		boolean tnt = direct instanceof TntEntity && isExplosion(source) && active();
+		if (!tnt && !isBowExplosion(source)) return source;
+
+		// Vanilla treats the owner as their own teammate. Only remove attribution for
+		// that victim, so other players still get PvP, team and kill-credit checks.
+		if (source.getAttacker() == target) source = target.getDamageSources().explosion(direct, null);
+		if (target.getWorld().getDifficulty() != Difficulty.PEACEFUL) return source;
+
+		// PlayerEntity.damage zeros difficulty-scaled damage on Peaceful. Keep the
+		// original blast amount and type so armor, shields and spawn protection apply.
+		return new DamageSource(source.getTypeRegistryEntry(), direct, source.getAttacker()) {
+			@Override
+			public boolean isScaledWithDifficulty() {
+				return false;
+			}
+		};
 	}
 
 	public static boolean detonate(Entity arrow, HitResult hit) {

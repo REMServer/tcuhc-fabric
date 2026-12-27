@@ -77,6 +77,8 @@ public abstract class PlayerEntityMixin extends LivingEntity
 	private boolean modifyAndRecordDamage(LivingEntity livingEntity, DamageSource source, float amount)
 	{
 		if (source.isOf(DamageTypes.FALL)) amount = UndergroundMode.fallDamage(amount);
+		amount = UndergroundMode.combatDamage(source, amount);
+		if (amount == 0.0F) return false;
 		float modified = UhcGameManager.instance.modifyPlayerDamage(amount);
 
 		PlayerEntity self = (PlayerEntity)(Object)this;

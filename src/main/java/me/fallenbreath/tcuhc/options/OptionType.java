@@ -8,6 +8,7 @@ import com.google.common.collect.ImmutableSet;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.math.BigDecimal;
 import java.util.Locale;
 import java.util.Set;
 
@@ -99,13 +100,23 @@ public abstract class OptionType {
 			super(min, max, step);
 			value = 0.0f;
 		}
-		@Override public void applyInc() { value = Math.min(max, (float) value + step); }
-		@Override public void applyDec() { value = Math.max(min, (float) value - step); }
-		@Override public void setValue(Object nvalue) { value = Math.min(max, Math.max(min, (float) nvalue)); }
+		// Step from the decimal shown in the book, e.g. 0.35 - 0.25 should display and save as 0.1.
+		private void adjust(float delta) {
+			setValue(new BigDecimal(value.toString()).add(new BigDecimal(Float.toString(delta))).floatValue());
+		}
+		@Override public void applyInc() { adjust(step); }
+		@Override public void applyDec() { adjust(-step); }
+		@Override public void setValue(Object nvalue) {
+			float number = (float) nvalue;
+			// NaN survives clamping and would propagate into a player's health.
+			if (!Float.isFinite(number)) throw new NumberFormatException("Expected a finite number");
+			value = Math.min(max, Math.max(min, number));
+		}
 		@Override public void setStringValue(String nvalue) { setValue(Float.parseFloat(nvalue)); }
 		@Override public String validateStringValue(String rawValue) {
 			try {
 				float parsed = Float.parseFloat(rawValue);
+				if (!Float.isFinite(parsed)) return "不是有限数字";
 				return parsed < min || parsed > max ? "超出范围 " + min + "~" + max : null;
 			} catch (NumberFormatException e) {
 				return "不是数字";

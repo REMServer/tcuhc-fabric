@@ -65,7 +65,9 @@ public class BookNBT {
 	}
 
 	private static String getOptionDisplayValue(Option option) {
-		if (option.getId().equals("undergroundChestFrequency")) {
+		if (option.getId().equals("undergroundChestFrequency")
+				|| option.getId().equals("undergroundBowDamageMultiplier")
+				|| option.getId().equals("undergroundMeleeDamageMultiplier")) {
 			return option.getStringValue() + "×";
 		}
 		if (option.getId().equals("compassInterval")) {
@@ -169,6 +171,8 @@ public class BookNBT {
 						.append(createOptionText(options.getOption("weather")))
 						.append(createOptionText(options.getOption("daylightCycle")))
 						.append(createOptionText(options.getOption("friendlyFire")))
+						.append(createOptionText(options.getOption("undergroundBowDamageMultiplier")))
+						.append(createOptionText(options.getOption("undergroundMeleeDamageMultiplier")))
 						.append(createOptionText(options.getOption("teamCollision")))
 						.append(createOptionText(options.getOption("greenhandProtect")))
 						.append(createOptionText(options.getOption("forceViewport")))

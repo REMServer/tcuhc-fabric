@@ -17,6 +17,9 @@ import net.minecraft.SharedConstants;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.ChestBlockEntity;
 import net.minecraft.entity.TntEntity;
+import net.minecraft.entity.damage.DamageSource;
+import net.minecraft.entity.damage.DamageSources;
+import net.minecraft.entity.damage.DamageTypes;
 import net.minecraft.entity.passive.VillagerEntity;
 import net.minecraft.entity.player.ItemCooldownManager;
 import net.minecraft.entity.player.PlayerInventory;
@@ -55,6 +58,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.village.TradeOfferList;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.World;
 import net.minecraft.world.PersistentStateManager;
 import net.minecraft.util.math.Box;
@@ -391,6 +395,119 @@ public class UndergroundModeTest {
 	}
 
 	@Test
+	public void peacefulKeepsBowAndTntBlastDamageAndAttacker() {
+		when(player.getWorld()).thenReturn(world);
+		when(world.getDifficulty()).thenReturn(Difficulty.PEACEFUL);
+		ServerPlayerEntity shooter = mock(ServerPlayerEntity.class);
+		TntEntity tnt = mock(TntEntity.class);
+		var types = registries.getWrapperOrThrow(RegistryKeys.DAMAGE_TYPE);
+		var owned = types.getOrThrow(DamageTypes.PLAYER_EXPLOSION);
+		DamageSource bow = new DamageSource(owned, arrow, shooter);
+		DamageSource primed = new DamageSource(owned, tnt, shooter);
+		DamageSource unowned = new DamageSource(types.getOrThrow(DamageTypes.EXPLOSION), tnt, null);
+		assertSame(bow, UndergroundMode.explosionSource(player, bow));
+		UndergroundMode.markArrow(kit().get(3), arrow);
+		for (DamageSource source : List.of(bow, primed, unowned)) {
+			assertTrue(source.isScaledWithDifficulty());
+			DamageSource adjusted = UndergroundMode.explosionSource(player, source);
+			assertFalse(adjusted.isScaledWithDifficulty());
+			assertSame(source.getTypeRegistryEntry(), adjusted.getTypeRegistryEntry());
+			assertSame(source.getSource(), adjusted.getSource());
+			assertSame(source.getAttacker(), adjusted.getAttacker());
+		}
+		arrow.addCommandTag(ProBow.PRO_ARROW);
+		assertFalse(UndergroundMode.explosionSource(player, bow).isScaledWithDifficulty());
+	}
+
+	@Test
+	public void bowAndMeleeMultipliersApplyIndependentlyToUndergroundPlayerHits() {
+		Options options = UhcGameManager.instance.getOptions();
+		when(options.getFloatOptionValue("undergroundBowDamageMultiplier")).thenReturn(0.25f);
+		when(options.getFloatOptionValue("undergroundMeleeDamageMultiplier")).thenReturn(1.5f);
+		var types = registries.getWrapperOrThrow(RegistryKeys.DAMAGE_TYPE);
+		var blast = new DamageSource(types.getOrThrow(DamageTypes.PLAYER_EXPLOSION), arrow, player);
+		var self = new DamageSource(types.getOrThrow(DamageTypes.EXPLOSION), arrow, null);
+		var melee = new DamageSource(types.getOrThrow(DamageTypes.PLAYER_ATTACK), player);
+		assertEquals(22f, UndergroundMode.combatDamage(blast, 22f));
+		UndergroundMode.markArrow(kit().get(3), arrow);
+		assertEquals(5.5f, UndergroundMode.combatDamage(blast, 22f));
+		assertEquals(2f, UndergroundMode.combatDamage(self, 8f));
+		arrow.addCommandTag(ProBow.PRO_ARROW);
+		assertEquals(3.75f, UndergroundMode.combatDamage(blast, 15f));
+		assertEquals(9f, UndergroundMode.combatDamage(melee, 6f));
+
+		when(options.getFloatOptionValue("undergroundBowDamageMultiplier")).thenReturn(0f);
+		assertEquals(0f, UndergroundMode.combatDamage(blast, 15f));
+		assertEquals(9f, UndergroundMode.combatDamage(melee, 6f));
+		when(options.getFloatOptionValue("undergroundMeleeDamageMultiplier")).thenReturn(0f);
+		assertEquals(0f, UndergroundMode.combatDamage(melee, 6f));
+		when(UhcGameManager.instance.isGamePlaying()).thenReturn(false);
+		assertEquals(15f, UndergroundMode.combatDamage(blast, 15f));
+		assertEquals(6f, UndergroundMode.combatDamage(melee, 6f));
+		when(UhcGameManager.instance.isGamePlaying()).thenReturn(true);
+		when(options.getOptionValue("gameMode")).thenReturn(UhcGameManager.EnumMode.BOMBER);
+		assertEquals(15f, UndergroundMode.combatDamage(blast, 15f));
+		assertEquals(6f, UndergroundMode.combatDamage(melee, 6f));
+	}
+
+	@Test
+	public void damageMultipliersLeaveTntProjectilesMobsAndThornsAlone() {
+		var types = registries.getWrapperOrThrow(RegistryKeys.DAMAGE_TYPE);
+		UndergroundMode.markArrow(kit().get(3), arrow);
+		for (DamageSource source : List.of(
+				new DamageSource(types.getOrThrow(DamageTypes.PLAYER_EXPLOSION), mock(TntEntity.class), player),
+				new DamageSource(types.getOrThrow(DamageTypes.EXPLOSION), mock(TntEntity.class), null),
+				new DamageSource(types.getOrThrow(DamageTypes.ARROW), arrow, player),
+				new DamageSource(types.getOrThrow(DamageTypes.TRIDENT), arrow, player),
+				new DamageSource(types.getOrThrow(DamageTypes.MOB_ATTACK), mock(VillagerEntity.class)),
+				new DamageSource(types.getOrThrow(DamageTypes.THORNS), player))) {
+			assertEquals(12f, UndergroundMode.combatDamage(source, 12f));
+		}
+	}
+
+	@Test
+	public void onlyTheOwnerTakesAnUnattributedBlast() {
+		when(player.getWorld()).thenReturn(world);
+		when(world.getDifficulty()).thenReturn(Difficulty.HARD);
+		DamageSources sources = mock(DamageSources.class);
+		when(player.getDamageSources()).thenReturn(sources);
+		var types = registries.getWrapperOrThrow(RegistryKeys.DAMAGE_TYPE);
+		UndergroundMode.markArrow(kit().get(3), arrow);
+		for (var direct : List.of(arrow, mock(TntEntity.class))) {
+			DamageSource blast = new DamageSource(types.getOrThrow(DamageTypes.PLAYER_EXPLOSION), direct, player);
+			DamageSource self = new DamageSource(types.getOrThrow(DamageTypes.EXPLOSION), direct, null);
+			when(sources.explosion(direct, null)).thenReturn(self);
+			assertSame(self, UndergroundMode.explosionSource(player, blast));
+			assertSame(player, blast.getAttacker());
+			ServerPlayerEntity other = mock(ServerPlayerEntity.class);
+			when(other.getWorld()).thenReturn(world);
+			assertSame(blast, UndergroundMode.explosionSource(other, blast));
+		}
+	}
+
+	@Test
+	public void explosionFixLeavesOtherSourcesDifficultiesAndModesAlone() {
+		when(player.getWorld()).thenReturn(world);
+		var types = registries.getWrapperOrThrow(RegistryKeys.DAMAGE_TYPE);
+		var tnt = new DamageSource(types.getOrThrow(DamageTypes.EXPLOSION), mock(TntEntity.class), null);
+		for (Difficulty difficulty : List.of(Difficulty.EASY, Difficulty.NORMAL, Difficulty.HARD)) {
+			when(world.getDifficulty()).thenReturn(difficulty);
+			assertSame(tnt, UndergroundMode.explosionSource(player, tnt));
+		}
+		when(world.getDifficulty()).thenReturn(Difficulty.PEACEFUL);
+		UndergroundMode.markArrow(kit().get(3), arrow);
+		var hit = new DamageSource(types.getOrThrow(DamageTypes.ARROW), arrow, player);
+		var otherBlast = new DamageSource(types.getOrThrow(DamageTypes.EXPLOSION));
+		assertSame(hit, UndergroundMode.explosionSource(player, hit));
+		assertSame(otherBlast, UndergroundMode.explosionSource(player, otherBlast));
+		when(UhcGameManager.instance.isGamePlaying()).thenReturn(false);
+		assertSame(tnt, UndergroundMode.explosionSource(player, tnt));
+		when(UhcGameManager.instance.isGamePlaying()).thenReturn(true);
+		when(UhcGameManager.instance.getOptions().getOptionValue("gameMode")).thenReturn(UhcGameManager.EnumMode.NORMAL);
+		assertSame(tnt, UndergroundMode.explosionSource(player, tnt));
+	}
+
+	@Test
 	public void tunnelCrossesAirAndStopsAtBedrock() {
 		Set<BlockPos> removed = new HashSet<>();
 		when(world.breakBlock(any(), eq(false))).thenAnswer(call -> removed.add(((BlockPos)call.getArgument(0)).toImmutable()));
@@ -550,6 +667,57 @@ public class UndergroundModeTest {
 		return new UndergroundCaches(world, frequency, merchantFrequency);
 	}
 
+	private static void assertOptionControls(Text page, String optionId) {
+		List<String> commands = new ArrayList<>();
+		page.visit((style, text) -> {
+			if (style.getClickEvent() != null) commands.add(style.getClickEvent().getValue());
+			return java.util.Optional.empty();
+		}, net.minecraft.text.Style.EMPTY);
+		for (String action : List.of("sub", "set", "add")) {
+			assertTrue(commands.contains("/uhc option " + optionId + " " + action));
+		}
+	}
+
+	@Test
+	public void configBookOffersSeparateDamageControlsWithGameplayDefaults() {
+		Options options = Options.instance;
+		when(UhcGameManager.instance.getOptions()).thenReturn(options);
+		var bow = options.getOption("undergroundBowDamageMultiplier").orElseThrow();
+		var melee = options.getOption("undergroundMeleeDamageMultiplier").orElseThrow();
+		float oldBow = bow.getFloatValue(), oldMelee = melee.getFloatValue();
+		try {
+			bow.reset();
+			melee.reset();
+			ItemStack book = BookNBT.getConfigBook(UhcGameManager.instance, 1);
+			Text page = book.get(DataComponentTypes.WRITTEN_BOOK_CONTENT).pages().getFirst().raw();
+			assertTrue(page.getString().contains("爆炸箭伤害 < 0.25× >"));
+			assertTrue(page.getString().contains("近战伤害 < 1.0× >"));
+			for (var option : List.of(bow, melee)) {
+				assertFalse(Options.affectsWorldGeneration(option.getId()));
+				assertOptionControls(page, option.getId());
+				float initial = option.getFloatValue();
+				option.incValue();
+				assertEquals(initial + 0.25f, option.getFloatValue());
+				option.decValue();
+				assertEquals(initial, option.getFloatValue());
+				option.setStringValue("0.35");
+				option.decValue();
+				assertEquals("0.1", options.snapshot().get(option.getId()));
+				option.decValue();
+				assertEquals(0f, option.getFloatValue());
+				option.setStringValue("4");
+				option.incValue();
+				assertEquals(4f, option.getFloatValue());
+				assertNotNull(option.validateStringValue("NaN"));
+				assertThrows(NumberFormatException.class, () -> option.setStringValue("NaN"));
+				assertEquals(4f, option.getFloatValue());
+			}
+		} finally {
+			bow.setValue(oldBow);
+			melee.setValue(oldMelee);
+		}
+	}
+
 	@Test
 	public void configBookControlsUndergroundChestsWithoutRequiringRegen() {
 		Options options = Options.instance;
@@ -563,14 +731,7 @@ public class UndergroundModeTest {
 			ItemStack book = BookNBT.getConfigBook(UhcGameManager.instance, 3);
 			Text page = book.get(DataComponentTypes.WRITTEN_BOOK_CONTENT).pages().getFirst().raw();
 			assertTrue(page.getString().contains("地下宝箱 < 1.0× >"));
-			List<String> commands = new ArrayList<>();
-			page.visit((style, text) -> {
-				if (style.getClickEvent() != null) commands.add(style.getClickEvent().getValue());
-				return java.util.Optional.empty();
-			}, net.minecraft.text.Style.EMPTY);
-			for (String action : List.of("sub", "set", "add")) {
-				assertTrue(commands.contains("/uhc option undergroundChestFrequency " + action));
-			}
+			assertOptionControls(page, option.getId());
 			option.incValue();
 			assertEquals(1.25f, option.getFloatValue());
 			option.decValue();

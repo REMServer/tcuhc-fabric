@@ -3,6 +3,7 @@ package me.fallenbreath.tcuhc.mixins.entity;
 import com.mojang.authlib.GameProfile;
 import me.fallenbreath.tcuhc.UhcGameManager;
 import me.fallenbreath.tcuhc.UhcGamePlayer;
+import me.fallenbreath.tcuhc.UndergroundMode;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.entity.player.PlayerEntity;
@@ -39,6 +40,12 @@ public abstract class ServerPlayerEntityMixin extends PlayerEntity
 	{
 		// TC Plugin: modified invulnerable time from 60gt to 20gt
 		this.joinInvulnerabilityTicks = 20;
+	}
+
+	@ModifyVariable(method = "damage", at = @At("HEAD"), argsOnly = true)
+	private DamageSource adjustUndergroundExplosion(DamageSource source)
+	{
+		return UndergroundMode.explosionSource(this, source);
 	}
 
 	@Inject(

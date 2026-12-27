@@ -116,6 +116,8 @@ public class Options {
 		addOption(new Option("weather", "天气", new OptionType.EnumType(UhcGameManager.Weather.class), UhcGameManager.Weather.NORMAL).setDescription("对局中的天气。"));
 		addOption(new Option("daylightCycle", "昼夜循环", new OptionType.BooleanType(), true).setDescription("是否启用昼夜循环。"));
 		addOption(new Option("friendlyFire", "队友伤害", new OptionType.BooleanType(), false).setDescription("队友之间是否可以互相造成伤害。"));
+		addOption(new Option("undergroundBowDamageMultiplier", "爆炸箭伤害", new OptionType.FloatType(0.0f, 4.0f, 0.25f), 0.25f).setDescription("地下模式三种爆破弓对玩家的伤害倍率（0～4），包括自伤。1 为原伤害，不影响 TNT 和挖洞。"));
+		addOption(new Option("undergroundMeleeDamageMultiplier", "近战伤害", new OptionType.FloatType(0.0f, 4.0f, 0.25f), 1.0f).setDescription("地下模式玩家之间的近战伤害倍率（0～4）。1 为原伤害，不影响弓箭和怪物。"));
 		addOption(new Option("teamCollision", "队友碰撞", new OptionType.BooleanType(), true).setDescription("队友之间是否会发生碰撞。"));
 		addOption(new Option("greenhandProtect", "新手保护", new OptionType.BooleanType(), false).setDescription("前几分钟内降低受到的伤害。"));
 		addOption(new Option("forceViewport", "强制旁观", new OptionType.BooleanType(), true).setDescription("死亡后强制跟随队友视角。"));
@@ -162,7 +164,11 @@ public class Options {
 		for (Entry<Object, Object> entry : uhcProperties.entrySet()) {
 			Option option = configOptions.get((String) entry.getKey());
 			if (option != null) {
-				option.setInitialValue((String) entry.getValue());
+				try {
+					option.setInitialValue((String) entry.getValue());
+				} catch (NumberFormatException e) {
+					LOGGER.warn("Ignoring invalid number for {} in {}", option.getId(), OPTION_FILE_NAME);
+				}
 			} else {
 				LOGGER.warn("Unknown key {} in {}", entry.getKey(), OPTION_FILE_NAME);
 			}

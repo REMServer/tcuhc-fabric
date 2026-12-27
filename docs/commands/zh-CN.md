@@ -68,6 +68,8 @@ Windows 开发服的 `runServer` 会在 `run/1.21.1/` 安装重启脚本。若�
 | `weather` | `NORMAL` | 天气枚举 | 强制天气或保持正常天气。 |
 | `daylightCycle` | `true` | 布尔值 | 是否启用昼夜循环。 |
 | `friendlyFire` | `false` | 布尔值 | 是否允许队友互相伤害。 |
+| `undergroundBowDamageMultiplier` | `0.25` | 0–4，步长 0.25 | 地下模式三种爆破弓对玩家的爆炸伤害倍率，含自伤。1 恢复原伤害，不影响 TNT 和挖洞。 |
+| `undergroundMeleeDamageMultiplier` | `1.0` | 0–4，步长 0.25 | 地下模式玩家之间的近战伤害倍率。 |
 | `teamCollision` | `true` | 布尔值 | 是否允许队友碰撞。 |
 | `greenhandProtect` | `false` | 布尔值 | 是否降低前期受到的伤害。 |
 | `forceViewport` | `true` | 布尔值 | 死亡后是否强制旁观队友。 |
